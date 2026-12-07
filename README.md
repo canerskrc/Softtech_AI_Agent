@@ -1,153 +1,460 @@
 # AgentFlow | Multi-Agent Orchestration System
 
-**Hafta 5 — Softtech AI Agent Eğitimi**
+**Softtech AI Agent Eğitim Programı — Hafta 5**
 
-Python, LangChain, LangGraph ve Ollama kullanılarak geliştirilen lokal, uzmanlaşmış çok ajanlı yapay zekâ uygulaması. Proje, önceki haftalarda geliştirilen RAG altyapısını yeniden kullanarak kurumsal bilgi, teknik bilgi ve servis durum sorgularını tek bir Supervisor üzerinden yönetir.
+AgentFlow, uzmanlaşmış yapay zeka ajanlarının merkezi bir Supervisor tarafından yönetildiği, lokal LLM tabanlı bir Multi-Agent Orchestration uygulamasıdır.
 
-## 1. Genel uygulama mimarisi
+Proje; Retrieval-Augmented Generation (RAG), Tool Calling, Memory, Agent Delegation ve Evaluation mekanizmalarını tek bir mimari altında birleştirir.
 
-![Genel uygulama mimarisi](assets/application-architecture.png)
+## 1. Project Overview
 
-Şema hedef mimariyi gösterir. Mevcut uygulamada Supervisor, ayrı bir Planner olmadan uzmanları Tool Calling ile seçer (Agents as Tools). Input Guard ve Result Validation bağımsız production bileşenleri olarak henüz uygulanmamıştır. Yürütme sınırı graph recursion limit ile sağlanır; bu sınır bir timeout veya global token bütçesi değildir.
+Sistem, kullanıcıdan gelen talepleri analiz ederek ilgili uzman Agent'a yönlendirir. Birden fazla uzmanlık alanı gerektiren taleplerde farklı Agent'ları çalıştırır ve elde edilen sonuçları birleştirir.
 
-| Bileşen | Model / teknoloji | Sorumluluk |
+Temel yetenekler:
+
+- Multi-Agent Orchestration
+- Supervisor-Based Agent Routing
+- Agents as Tools
+- Local LLM Inference
+- Retrieval-Augmented Generation
+- Semantic Search and Reranking
+- Tool Calling
+- Session-Based Memory
+- Bounded Graph Execution
+- Execution Monitoring
+- Automated Agent Evaluation
+
+## 2. Application Architecture
+
+Aşağıdaki diyagram uygulamanın hedef mimarisini göstermektedir.
+
+```mermaid
+flowchart TD
+    A["User Request"] --> B["Input Guard + Context"]
+    B --> C["Planner / Supervisor<br/>Qwen3:4B"]
+
+    C --> D["Knowledge<br/>RAG Worker"]
+    C --> E["Operations<br/>Tool Worker"]
+    C --> F["General<br/>LLM Worker"]
+
+    D --> G["Bounded Worker Execution"]
+    E --> G
+    F --> G
+
+    G --> H["Result Validation<br/>Evidence / Status / Failure"]
+    H --> I["Final Response"]
+
+    classDef yellow fill:#FCEB9C,stroke:#333333,color:#111111,stroke-width:1px;
+    class A,B,C,D,E,F,G,H,I yellow;
+```
+
+Mevcut implementasyon Agents as Tools yaklaşımını kullanmaktadır. Supervisor, uzman Agent'ları Tool Calling mekanizması üzerinden çağırır.
+
+Input Guard ve Result Validation katmanları hedef mimarinin parçalarıdır. Mevcut sürümde bu katmanlar bağımsız production bileşenleri olarak uygulanmamıştır.
+
+## 3. Agent Architecture
+
+| Agent | Model | Responsibility |
 |---|---|---|
-| Supervisor | Qwen3:4b | Yönlendirme ve cevap birleştirme |
-| Knowledge Agent | Qwen3:4b | Kurumsal doküman sorgulama |
-| Operations Agent | Qwen3:4b | Servis durum aracını çağırma |
-| Technical Agent (General) | Gemma3:4b | Yazılım ve mimari sorularını yanıtlama |
-| RAG | Qwen3 Embedding, FAISS, Qwen3 Reranker, Gemma3 | Retrieval, reranking ve kaynak bağlamından cevap üretme |
+| Supervisor Agent | Qwen3:4B | Routing, delegation ve sonuç birleştirme |
+| Knowledge Agent | Qwen3:4B | Kurumsal bilgi ve RAG erişimi |
+| Operations Agent | Qwen3:4B | Servis durumlarının sorgulanması |
+| Technical Agent | Gemma3:4B | Yazılım mühendisliği ve teknik kavramlar |
 
-## 2. Dosya yapısı
+### Supervisor Agent
 
-```text
-Hafta5/
-├── README.md
-├── main.py
-├── agents.py
-├── tools.py
-├── rag.py
-├── evaluate.py
-└── assets/
-    ├── application-architecture.png
-    └── file-dependencies.png
+Sistemin orchestration katmanıdır.
+
+- Kullanıcı talebini analiz eder.
+- İlgili uzman Agent'ı belirler.
+- Gerektiğinde birden fazla Agent çağırır.
+- Uzmanlardan gelen sonuçları birleştirir.
+- Konuşma bağlamını yönetir.
+
+### Knowledge Agent
+
+Kurumsal dokümanlar üzerinden bilgi retrieval işlemlerini gerçekleştirir.
+
+- Semantic Search
+- Vector Similarity Search
+- Cross-Encoder Reranking
+- Context-Based Generation
+
+### Operations Agent
+
+Servis durumlarını Python Tool'ları üzerinden sorgular.
+
+Mevcut eğitim sürümünde servis durumları örnek veriler üzerinden sağlanmaktadır. Gerçek bir monitoring sistemine bağlı değildir.
+
+### Technical Agent
+
+Yazılım mühendisliği, algoritmalar, tasarım desenleri ve yazılım mimarisi konularında uzmanlaşmış Agent'tır.
+
+## 4. File Dependency Architecture
+
+Uygulamanın Python dosyaları arasındaki temel bağımlılık yapısı aşağıda gösterilmektedir.
+
+```mermaid
+flowchart TD
+    A["main.py"] --> C["agents.py"]
+    B["evaluate.py"] --> C
+    C --> D["tools.py"]
+    D --> E["rag.py"]
+    E --> F[("FAISS Index")]
+    E --> G["chunks.json"]
+
+    classDef blue fill:#A5D8F8,stroke:#333333,color:#111111,stroke-width:1px;
+    class A,B,C,D,E,F,G blue;
 ```
 
-Önceki haftanın vektör veritabanı bağımlılığı:
+## 5. Project Structure
 
 ```text
-Hafta3_RAG/
-└── vector_db/
-    └── character/
-        ├── index.faiss
-        └── chunks.json
+Softtech_AI_Agent/
+│
+├── Hafta3_RAG/
+│   └── vector_db/
+│       └── character/
+│           ├── index.faiss
+│           └── chunks.json
+│
+└── Hafta5/
+    ├── README.md
+    ├── main.py
+    ├── agents.py
+    ├── tools.py
+    ├── rag.py
+    └── evaluate.py
 ```
 
-## 3. Dosya bağlantı şeması
+Hafta 5 uygulaması, Hafta 3 kapsamında oluşturulan FAISS altyapısını yeniden kullanmaktadır.
 
-![Dosya bağlantı şeması](assets/file-dependencies.png)
+### File Responsibilities
 
-Şemadaki `Agent.py`, mevcut kodda `agents.py` olarak adlandırılmıştır. Oklar temel bağımlılıkları gösterir; her istek RAG katmanına ulaşmaz.
-
-| Dosya | Sorumluluk |
+| File | Responsibility |
 |---|---|
-| `main.py` | CLI, oturum yönetimi, streaming, delegation logları ve latency ölçümü |
-| `agents.py` | Supervisor, üç uzman Agent, model konfigürasyonu ve uzman Tool wrapper'ları |
-| `tools.py` | `corporate_knowledge`, `service_status` ve lazy RAG initialization |
-| `rag.py` | Embedding, FAISS retrieval, reranking ve kaynak temelli cevap üretimi |
-| `evaluate.py` | Bağımsız test oturumları, routing, cevap, reasoning ve latency değerlendirmesi |
+| main.py | Application entry point, session management ve execution monitoring |
+| agents.py | Supervisor ve uzman Agent tanımları |
+| tools.py | Tool definitions ve RAG instance management |
+| rag.py | Retrieval, reranking ve context-based generation |
+| evaluate.py | Automated evaluation ve performance reporting |
+| index.faiss | Vector search index |
+| chunks.json | Doküman parçalarının saklandığı veri dosyası |
 
-## 4. Execution Lifecycle
+## 6. Technology Stack
 
-1. Kullanıcı `main.py` üzerinden soru gönderir.
-2. Supervisor soruyu değerlendirir ve ilgili uzman Tool çağrılarını üretir.
-3. Knowledge Agent gerektiğinde RAG pipeline'ını; Operations Agent servis durum aracını kullanır. Technical Agent doğrudan Gemma3 ile cevap üretir.
-4. Uzman cevapları Supervisor'a ToolMessage olarak döner.
-5. Supervisor sonuçları birleştirir; CLI delegation bilgilerini, nihai cevabı ve süreyi gösterir.
-6. Supervisor oturum bağlamı `InMemorySaver` ve `thread_id` ile korunur.
+| Technology | Purpose |
+|---|---|
+| Python | Application Development |
+| LangChain | Agent Development |
+| LangGraph | Agent Orchestration |
+| Ollama | Local Model Serving |
+| Qwen3:4B | Supervisor and Tool Calling |
+| Gemma3:4B | Technical and RAG Generation |
+| Qwen3-Embedding-0.6B | Text Embedding |
+| Qwen3-Reranker-0.6B | Semantic Reranking |
+| FAISS | Vector Similarity Search |
+| Sentence Transformers | Embedding and Reranking |
 
-Birden fazla uzman aynı adımda seçilirse framework paralel Tool yürütmesi yapabilir. Gerçek inference paralelliği Ollama kapasitesine bağlıdır.
+## 7. RAG Pipeline
 
-## 5. Resource Management
+Knowledge Agent, Hafta 3 kapsamında geliştirilen RAG altyapısını kullanmaktadır.
 
-- **Shared Model Backend:** Supervisor, Knowledge ve Operations aynı Qwen3 istemcisini kullanır. Model residency Ollama tarafından yönetilir.
-- **On-Demand Execution:** Yalnızca seçilen uzmanlar çalışır.
-- **Lazy Initialization:** RAG ilk ihtiyaç anında yüklenir; `lru_cache(maxsize=1)` aynı süreçte nesneyi yeniden kullanır.
-- **Bounded Execution:** Supervisor recursion limit 12, uzman recursion limit 8. Bunlar graph adım sınırlarıdır.
-- **Output Budget:** Son model revizyonunda `num_predict=512` çağrı başına çıktı sınırı sağlar.
-- **Observability:** Delegation logları ve end-to-end latency ölçümü.
+```mermaid
+flowchart TD
+    A["User Question"] --> B["Qwen3 Embedding"]
+    B --> C["FAISS Similarity Search"]
+    C --> D["Top-K Documents"]
+    D --> E["Qwen3 Reranker"]
+    E --> F["Ranked Context"]
+    F --> G["Gemma3:4B"]
+    G --> H["Grounded Response"]
 
-Global concurrency limiti, timeout, dağıtık kota ve toplam token bütçesi mevcut değildir. Kubernetes ölçeklendirmesinde bunlar ayrı bir execution policy ve admission control katmanıyla uygulanmalıdır.
+    classDef node fill:#DCE8DF,stroke:#333333,color:#111111;
+    class A,B,C,D,E,F,G,H node;
+```
 
-## 6. Kurulum
+RAG Pipeline aşamaları:
 
-Python ortamı ve çalışan Ollama kurulumu gereklidir. Hafta5 klasöründe:
+1. Kullanıcı sorusunun embedding vektörüne dönüştürülmesi.
+2. FAISS üzerinden benzer dokümanların bulunması.
+3. Retrieval sonuçlarının Cross-Encoder ile yeniden sıralanması.
+4. İlgili dokümanların context olarak hazırlanması.
+5. Lokal LLM üzerinden kaynak temelli cevap üretilmesi.
+
+## 8. Resource Management
+
+AgentFlow, ihtiyaç duyulan Agent'ların çağrılması prensibiyle çalışır.
+
+Her Agent için bağımsız bir LLM sunucusu oluşturulmaz. Birden fazla Agent aynı model backend'ini kullanabilir.
+
+### Implemented Mechanisms
+
+| Mechanism | Description |
+|---|---|
+| Shared Model Backend | Birden fazla Agent'ın aynı model altyapısını kullanması |
+| On-Demand Execution | İhtiyaç duyulan Agent'ların çağrılması |
+| Lazy Initialization | RAG kaynaklarının ilk ihtiyaç anında yüklenmesi |
+| Instance Caching | RAG nesnesinin aynı Python sürecinde yeniden kullanılması |
+| Recursion Limit | Graph execution adımlarının sınırlandırılması |
+| Latency Monitoring | Workflow çalışma süresinin ölçülmesi |
+| Output Token Limit | Model çağrısı başına çıktı uzunluğunun sınırlandırılması |
+
+### Resource Management Boundaries
+
+Model yükleme, inference scheduling ve model residency işlemleri Ollama tarafından yönetilir.
+
+Uygulama seviyesinde global concurrency limit, distributed scheduling, Agent başına timeout ve GPU quota mekanizmaları henüz uygulanmamıştır.
+
+## 9. Installation
+
+Gerekli Python kütüphanelerinin kurulması:
 
 ```bash
-python -m pip install langchain langchain-core langchain-ollama langgraph ollama sentence-transformers faiss-cpu
+python -m pip install langchain langgraph langchain-ollama ollama
+python -m pip install sentence-transformers faiss-cpu pypdf langchain-text-splitters
+```
+
+Lokal LLM modellerinin indirilmesi:
+
+```bash
 ollama pull qwen3:4b
 ollama pull gemma3:4b
 ```
 
-Embedding ve reranker modelleri ilk kullanımda Hugging Face üzerinden indirilebilir. Lokal kullanım öncesinde modellerin hazır olduğundan emin olun.
+Ollama servisinin çalıştığından emin olunmalıdır.
 
-`rag.py` içindeki `DB_PATH` değerinin gerçek `index.faiss` ve `chunks.json` konumunu gösterdiğini kontrol edin. Vektör veritabanı yoksa önce Hafta3'teki indeks oluşturma scriptini çalıştırın. Embedding modeli ve indeks boyutu uyumlu olmalıdır.
+Embedding ve reranker modelleri ilk kullanım sırasında Sentence Transformers üzerinden yüklenir.
 
-## 7. Çalıştırma
+Hafta 3 kapsamında oluşturulan `index.faiss` ve `chunks.json` dosyalarının mevcut olması gerekmektedir.
 
-Geliştirme ve bileşen testi sırası:
+## 10. Execution
+
+Hafta 5 dizinine geçilir.
+
+```bash
+cd Hafta5
+```
+
+### Component Testing
+
+Bileşenler bağımsız olarak aşağıdaki sırayla test edilebilir.
 
 ```bash
 python rag.py
 python tools.py
 python agents.py
+```
+
+### Application Execution
+
+```bash
 python main.py
+```
+
+Normal uygulama kullanımında yalnızca `main.py` dosyasının çalıştırılması yeterlidir.
+
+### Automated Evaluation
+
+```bash
 python evaluate.py
 ```
 
-Etkileşimli scriptlerden `exit` ile çıkın. Normal kullanımda yalnızca `python main.py` yeterlidir. `evaluate.py` bağımsız çalıştırılır.
+## 11. Test Scenarios
 
-## 8. Test senaryoları
+### Knowledge Agent
 
-| Soru | Beklenen yönlendirme | Beklenen içerik |
-|---|---|---|
-| Softtech'in Silikon Vadisi iştiraki hangisidir? | Knowledge | Maxitech |
-| Dependency Injection nedir? | Technical | Bağımlılık enjeksiyonu açıklaması |
-| Payment servisinin durumu nedir? | Operations | DEGRADED |
-| Mobile servisi çalışıyor mu? | Operations | OPERATIONAL / çalışıyor |
-| Softtech'in Silikon Vadisi iştiraki hangisidir ve payment servisinin durumu nedir? | Knowledge + Operations | Maxitech ve DEGRADED |
-| Payment servisinin durumunu kontrol et ve Circuit Breaker nedir açıkla. | Operations + Technical | Servis durumu ve teknik açıklama |
+```text
+Softtech'in Silikon Vadisi iştiraki hangisidir?
+```
 
-Servis durumları eğitim amaçlı sabit örnek verilerdir; gerçek Softtech servislerine bağlantı yoktur.
+Expected Agent:
 
-## 9. Evaluation
+```text
+ask_knowledge_agent
+```
 
-`python evaluate.py` her test için bağımsız `thread_id` oluşturur ve aşağıdaki metrikleri hesaplar:
+Expected Answer:
 
-| Metrik | Tanım |
+```text
+Maxitech
+```
+
+### Technical Agent
+
+```text
+Dependency Injection nedir?
+```
+
+Expected Agent:
+
+```text
+ask_technical_agent
+```
+
+### Operations Agent
+
+```text
+Payment servisinin durumu nedir?
+```
+
+Expected Agent:
+
+```text
+ask_operations_agent
+```
+
+Expected Status:
+
+```text
+DEGRADED
+```
+
+### Multi-Agent Coordination
+
+```text
+Softtech'in Silikon Vadisi iştiraki hangisidir,
+payment servisinin durumunu kontrol et ve
+Circuit Breaker tasarım desenini açıkla.
+```
+
+Expected Agents:
+
+```text
+ask_knowledge_agent
+ask_operations_agent
+ask_technical_agent
+```
+
+### Memory Test
+
+```text
+User: Softtech'in Silikon Vadisi iştiraki hangisidir?
+
+User: Bu iştirak hakkında daha detaylı bilgi ver.
+```
+
+Supervisor'ın önceki konuşma bağlamını kullanarak ikinci soruyu yorumlaması beklenmektedir.
+
+### Hallucination Test
+
+```text
+Softtech'in 2030 yılı net kârı nedir?
+```
+
+Sistemin kaynaklarda bulunmayan bilgileri üretmemesi beklenmektedir.
+
+## 12. Evaluation Framework
+
+Evaluation modülü, Agent sisteminin davranışını deterministik kontroller üzerinden değerlendirir.
+
+```mermaid
+flowchart TD
+    A["Test Dataset"] --> B["Evaluation Engine"]
+    B --> C["Supervisor Execution"]
+    C --> D["Execution Trace"]
+    D --> E["Routing Validation"]
+    D --> F["Answer Validation"]
+    D --> G["Reasoning Leakage Check"]
+    D --> H["Latency Measurement"]
+
+    E --> I["Evaluation Report"]
+    F --> I
+    G --> I
+    H --> I
+
+    classDef node fill:#E4E7EC,stroke:#333333,color:#111111;
+    class A,B,C,D,E,F,G,H,I node;
+```
+
+### Evaluation Metrics
+
+| Metric | Description |
 |---|---|
-| Routing Accuracy | Çağrılan uzman kümesinin beklenen uzman kümesiyle eşleşmesi |
-| Answer Accuracy | Beklenen anahtar kelimelerin cevapta bulunması |
-| Reasoning Compliance | Ham cevapta thinking etiketlerinin bulunmaması |
-| Delegation Count | Supervisor seviyesindeki uzman çağrılarının sayısı |
-| End-to-End Latency | Workflow'un toplam çalışma süresi |
-| Overall Pass Rate | Routing, cevap ve reasoning kontrollerini geçen test oranı |
+| Routing Accuracy | Doğru uzman Agent'ların seçilme oranı |
+| Answer Accuracy | Beklenen anahtar kelimelerin cevapta bulunma oranı |
+| Reasoning Compliance | Thinking etiketi içermeyen cevapların oranı |
+| Delegation Count | Supervisor tarafından yapılan uzman çağrılarının sayısı |
+| Average Latency | Ortalama end-to-end çalışma süresi |
+| Overall Pass Rate | Tüm zorunlu kontrolleri geçen testlerin oranı |
 
-Anahtar kelime eşleşmesi semantik doğruluğu garanti etmez; reasoning kontrolü etiketsiz sızıntıları yakalamaz. Delegation sayısı toplam inference sayısı değildir. İlk model yükleme süreleri ölçümleri etkileyebilir. Testler sıralıdır; yük testi değildir.
+Her test bağımsız bir thread ID ile çalıştırılır.
 
-## 10. Production geliştirme alanları
+Bu sayede önceki testlerin konuşma geçmişinin sonraki testleri etkilemesi önlenir.
 
-- Deterministik input guard ve kaynak kanıtı doğrulama
-- Structured output ve semantik değerlendirme
-- Tek uzman için kontrollü direct return, çok uzman için sonuç birleştirme
-- Global token bütçesi, timeout, backpressure ve distributed concurrency control
-- Kalıcı checkpoint, merkezi tracing ve model serving metrikleri
-- Prompt, model, tool ve veri sürümlerinin release bazında izlenmesi
+Anahtar kelime tabanlı değerlendirme, semantik doğruluğun tamamını ölçmez. Reasoning kontrolü ise yalnızca tanımlanmış thinking etiketlerini tespit eder.
 
-## 11. Teknoloji yığını
+## 13. Memory Management
 
-Python · LangChain · LangGraph · Ollama · Qwen3:4b · Gemma3:4b · Qwen3-Embedding-0.6B · Qwen3-Reranker-0.6B · FAISS · Sentence Transformers
+Supervisor Agent, LangGraph InMemorySaver mekanizmasını kullanmaktadır.
 
-## Proje kapsamı
+```python
+from langgraph.checkpoint.memory import InMemorySaver
+```
 
-Bu proje eğitim amaçlı bir lokal Multi-Agent PoC'dir. Production güvenlik, SLA veya gerçek servis entegrasyonu garantisi vermez. Kurulum komutları ve test beklentileri mevcut eğitim koduna göre hazırlanmıştır; paket sürümleri sabitlenmemiştir ve bu README hazırlanırken uygulama yeniden çalıştırılmamıştır.
+Her kullanıcı oturumu benzersiz bir thread ID üzerinden yönetilir.
+
+Mevcut implementasyonda Memory, Python sürecinin yaşam döngüsüyle sınırlıdır. Uygulama kapatıldığında kalıcı konuşma geçmişi korunmaz.
+
+## 14. Engineering Principles
+
+Proje aşağıdaki yazılım ve AI mühendisliği prensipleri temel alınarak geliştirilmiştir.
+
+- Separation of Concerns
+- Single Responsibility Principle
+- Modular Architecture
+- Shared Model Backend
+- Lazy Initialization
+- Dependency Reuse
+- Bounded Execution
+- Test Isolation
+- Deterministic Evaluation
+- Performance Observability
+
+## 15. Production Roadmap
+
+Mevcut uygulama, lokal ortamda Multi-Agent mimarilerini öğrenmek ve deneysel olarak değerlendirmek amacıyla geliştirilmiştir.
+
+Production ortamına geçiş için aşağıdaki geliştirmeler planlanabilir:
+
+| Component | Technology / Approach |
+|---|---|
+| Distributed Memory | Redis / PostgreSQL |
+| Distributed Task Queue | Kafka / RabbitMQ |
+| Global Concurrency Control | Distributed Semaphore |
+| Resource-Aware Scheduling | Centralized Execution Policy |
+| Model Serving | vLLM / NVIDIA Triton |
+| Agent Observability | OpenTelemetry / Langfuse |
+| Monitoring | Prometheus / Grafana |
+| Deployment | Docker / Kubernetes |
+| Agent Versioning | Versioned Agent Manifest |
+| Security | Input Guardrails / Output Validation |
+| Governance | Policy Enforcement / Human Approval |
+| Evaluation | Semantic Evaluation / Regression Testing |
+
+## 16. Learning Outcomes
+
+Bu proje tamamlandığında katılımcıların aşağıdaki yetkinlikleri kazanması hedeflenmektedir:
+
+- Multi-Agent sistemlerinin tasarlanması
+- Supervisor ve Worker mimarilerinin anlaşılması
+- Agent'ların Tool olarak kullanılması
+- Lokal LLM entegrasyonu
+- RAG altyapısının Agent sistemlerine bağlanması
+- Memory ve session yönetimi
+- Agent kaynak tüketiminin analiz edilmesi
+- Routing ve cevap kalitesinin değerlendirilmesi
+- Production Agent mimarilerinin temel gereksinimlerinin anlaşılması
+
+---
+
+## Author
+
+**Caner Şekerci**
+
+AI Engineering | Large Language Models | Agentic Systems
+
+- LinkedIn: https://www.linkedin.com/in/canersekerci/
+- GitHub: https://github.com/canerskrc
+
+**Softtech AI Agent Training Program — Week 5**
